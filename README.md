@@ -9,10 +9,6 @@ Clone the repo
 ```bash
 git clone https://github.com/TotallyTaku/cs355-snakegame.git
 ```
-```
-```
-```
-
 
 
 ## How to run the program: 
@@ -22,9 +18,4 @@ git clone https://github.com/TotallyTaku/cs355-snakegame.git
 Run: 
 ```bash
 make game
-```
-```
-
-
-
 ```

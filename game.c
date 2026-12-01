@@ -7,8 +7,6 @@
 
 const int FPS = 60;
 const char SNAKE_CHARACTER = 'o';
-const int WIDTH = 720;
-const int HEIGHT = 1280;
 
 
 int multiplier = 0;
