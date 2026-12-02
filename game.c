@@ -27,64 +27,43 @@ typedef struct {
   int cols; /* board cells wide (length) */
 } Mode;
 
-int main() {
+static const Mode MODES[] = {
+    {"standard", 20, 40},
+    {"large", 35, 70},
+};
 
-  setup();
+#define CELL_W 2    /* each cell is 2 characters wide so it looks square */
+#define HUD_ROWS 1  /* LINE 1 is used to display the HUD like score and time */
+#define TICK_MS 120 /* how often the game will update */
 
-  signal(SIGALRM, custom_func);
-  clear();
-  alarm(5);
+/* ---------- game state and information ---------- */
 
-  timer_func();
-  print_border();
-  // HANG BEFORE WINDOW/ GAME TERMINATION
-  getch();
-  endwin();
+/* Structure: Point
+ * Holds a (y,x) value on the board
+ */
+typedef struct {
+  int y, x;
+} Point;
 
-  return 0;
-}
+typedef struct {
 
-void setup() {
+  Mode mode;     /* Game board size (standard or large) */
+  WINDOW *board; /* Window in which we will update the game */
+  int score;     /* Score to keep track of apples eaten */
+  time_t start;  /* Standard timer to see time passed since game started */
+  int running;   /* Simple boolean check to see if the game is running or not */
+  /* #TODO: snake body (Array of points + length), direction, apple Point*/
+} Game;
 
-  initscr(); // initialize screen
-  clear();   // clear screen of anything
-}
+/* ---------- setup ---------- */
 
-void custom_func(int signum) {
+/* Initializes the ncurses screen with all necessary information */
+static void init_curses() {
 
-  mvaddstr(2 * multiplier, 2 * multiplier, "Alarm Triggered");
-  multiplier++;
-  refresh();
-}
-
-void print_border() {
-
-  for (int i = 1; i < WIDTH; i++) {
-    for (int j = 1; i < HEIGHT; j++) {
-
-      // TOP BORDER
-      if (i == 1) {
-        move(j, i);
-        addch('#');
-      }
-
-      // BOTTOM BORDER
-      if (i == WIDTH - 1) {
-        move(j, i);
-        addch('#');
-      }
-    }
-    sleep(0.5);
-    refresh();
-  }
-}
-
-void timer_func() {
-  struct itimerval timer;
-  timer.it_interval.tv_sec = 3;
-  timer.it_interval.tv_usec = 0;
-  timer.it_value.tv_sec = 1;
-  timer.it_value.tv_usec = 0;
-
-  setitimer(ITIMER_REAL, &timer, NULL);
+  initscr();            /* Initialize the screen*/
+  cbreak();             /* input from keys read immediately */
+  noecho();             /* input not displayed on screen */
+  curs_set(0);          /* Make cursor invisible */
+  keypad(stdscr, TRUE); /* Allows the use of arrow keys */
+  timeout(TICK_MS);     /* Max time allowed to wait until an update happens */
 }
