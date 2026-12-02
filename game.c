@@ -47,6 +47,13 @@ typedef struct {
   int y, x;
 } Point;
 
+/* Structure: Game
+ * Holds the mode (size of board)
+ * A special window in which to update the game
+ * Current game score
+ * Time since game has started
+ * whether the game is running or not.
+ */
 typedef struct {
 
   Mode mode;     /* Game board size (standard or large) */
@@ -120,4 +127,75 @@ static void wait_for_big_enough_terminal(const Mode *m) {
   }
   timeout(TICK_MS);
   clear();
+}
+
+/* Returns a new Window to update game data. */
+static WINDOW *make_board(const Mode *m) {
+  int height = m->rows + 2;
+  int width = m->cols * CELL_W + 2;
+
+  int y = HUD_ROWS + (LINES - HUD_ROWS - height) / 2; /* Centered */
+  int x = (COLS - width) / 2;
+
+  return newwin(height, width, y, x);
+}
+
+/* ---------- DRAWING TO THE SCREEN ---------- */
+
+/* Convert a board cell to window coordinates.
+ * Accounting for the border (+1) */
+static void draw_cell(Game *g) {
+
+  int elapsed = (int)(time(NULL) - g->start);
+  move(0, 0);
+
+  clrtoeol(); /* Clears the window to the right of cursor (all of it in this
+                 instance) */
+
+  mvprintw(0, 0, "GRAND THEFT APPLE Score: %d Time: %02d:%02d [%s]", g->score,
+           elapsed / 60, elapsed % 60, g->mode.name);
+
+  werase(g->board); /* Erases the entire window */
+  box(g->board, 0, 0);
+  /* TODO: draw_cell() to draw apples and snake */
+
+  wnoutrefresh(stdscr);   /* Refresh stdscr */
+  wnoutrefresh(g->board); /* Refresh out window */
+
+  doupdate(); /* Matches stdscr to g->board (actually refreshes)*/
+}
+
+int main(int argc, char *argv[]) {
+
+  srand((unsigned)time(NULL));
+  init_curses();
+
+  Game g = {0};
+  g.mode = MODES[pick_mode(argc, argv)];
+
+  wait_for_big_enough_terminal(&g.mode);
+  g.board = make_board(&g.mode);
+  g.start = time(NULL);
+  g.running = 1;
+
+  while (g.running) {
+
+    int ch = getch();
+    if (ch == KEY_RESIZE) {
+      wait_for_big_enough_terminal(&g.mode);
+      delwin(g.board);
+      g.board = make_board(&g.mode);
+    }
+
+    /* TODO: handle_input(&g, ch) */
+    /* TODO: update(&g)*/
+    /* TODO: draw(&g) */
+  }
+
+  delwin(g.board);
+  endwin();
+  printf("Game Over! Score: %d Time %lds\n", g.score,
+         (long)(time(NULL) - g.start));
+
+  return 0;
 }

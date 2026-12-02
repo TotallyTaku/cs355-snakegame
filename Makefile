@@ -1,7 +1,17 @@
+CC = gcc
+CFLAGS = -Wall -Wextra -g 
+LDLIBS = -lncurses 
+
 game: game.c 
-	gcc game.c -l ncurses -o game
+	$(CC) $(CFLAGS) -o game game.c $(LDLIBS)
+
+run: game
 	./game 
-	rm game 
+
+large: game
+	./game large 
 
 clean: 
-	rm  game
+	rm -f game
+
+.PHONY: run large clean
