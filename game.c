@@ -142,9 +142,7 @@ static WINDOW *make_board(const Mode *m) {
 
 /* ---------- DRAWING TO THE SCREEN ---------- */
 
-/* Convert a board cell to window coordinates.
- * Accounting for the border (+1) */
-static void draw_cell(Game *g) {
+static void draw(Game *g) {
 
   int elapsed = (int)(time(NULL) - g->start);
   move(0, 0);
@@ -164,6 +162,50 @@ static void draw_cell(Game *g) {
 
   doupdate(); /* Matches stdscr to g->board (actually refreshes)*/
 }
+
+/* Convert a board cell to window coordinates.
+ * Accounting for the border (+1) */
+static void draw_cell(WINDOW* w, Point p, const char* s){
+  mvwaddstr(w, p.y +1, p.x * CELL_W+1, s);
+
+}
+
+
+/* ---------- GAME LOGIC ---------- */
+
+static void handle_input(Game* g, int ch){
+
+  switch(ch){
+    case 'q': 
+      g->running = 0;
+      break;
+    /* #TODO: Implement what keys do*/
+    case 'KEY_UP':
+      break;
+    
+    case 'DOWN':
+      break;
+    
+    case 'LEFT':
+      break;
+    
+    case 'RIGHT':
+      break;
+  }
+}
+
+static void update(Game* g){
+
+ (void)g;
+ /* TODO: move snake head one cell in current direction
+    TODO: if head hits a wall or body make g->running = 0
+    TODO: if head == apple then g->score++, grow(), respawn_apple()
+    TODO: apple runs away 
+  */
+
+
+}
+
 
 int main(int argc, char *argv[]) {
 
