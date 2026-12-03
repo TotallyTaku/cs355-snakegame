@@ -83,6 +83,7 @@ typedef struct {
   time_t start;  /* Standard timer to see time passed since game started */
   int running;   /* Simple boolean check to see if the game is running or not */
   long tick;
+  int apple_flees; /* 0 = classic snake, 1 = Grand Theft Apple */
   Snake snake;
   Apple apple;
 } Game;
@@ -125,16 +126,24 @@ static void init_curses() {
  * Matches the name of either mode:
  * "standard" or "large"
  */
-static int pick_mode(int argc, char *argv[]) {
+static void parse_args(int argc, char *argv[], Game *g) {
 
-  if (argc > 1) {
+  g->mode = MODES[0];
+  g->apple_flees = 1;
+
+  for (int k = 1; k < argc; k++) {
+
+    if (strcmp(argv[k], "classic") == 0) {
+      g->apple_flees = 0;
+      continue;
+    }
+
     for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
-      if (strcmp(argv[1], MODES[i].name) == 0) {
-        return (int)i;
+      if (strcmp(argv[k], MODES[i].name) == 0) {
+        g->mode = MODES[i];
       }
     }
   }
-  return 0;
 }
 
 /* Check for whether the game fits in the current terinal size */
@@ -198,8 +207,9 @@ static void draw(Game *g) {
   clrtoeol(); /* Clears the window to the right of cursor (all of it in this
                  instance) */
 
-  mvprintw(HUD_ROW, 0, "GRAND THEFT APPLE Score: %d Time: %02d:%02d [%s]",
-           g->score, elapsed / 60, elapsed % 60, g->mode.name);
+  mvprintw(HUD_ROW, 0, "GRAND THEFT APPLE Score: %d Time: %02d:%02d [%s%s]",
+           g->score, elapsed / 60, elapsed % 60, g->mode.name,
+           g->apple_flees ? "" : ", classic");
 
   werase(g->board); /* Erases the entire window */
   wattron(g->board, COLOR_PAIR(PAIR_BORDER));
@@ -282,7 +292,7 @@ static void update(Game *g) {
     return;
   }
 
-  if (g->tick % APPLE_MOVE_EVERY == 0) {
+  if (g->apple_flees && g->tick % APPLE_MOVE_EVERY == 0) {
     flee_apple(&g->apple, &g->snake, rows, cols);
   }
 }
@@ -315,7 +325,7 @@ int main(int argc, char *argv[]) {
   init_curses();
 
   Game g = {0};
-  g.mode = MODES[pick_mode(argc, argv)];
+  parse_args(argc, argv, &g);
 
   wait_for_big_enough_terminal(&g.mode);
   g.board = make_board(&g.mode);

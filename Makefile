@@ -22,7 +22,11 @@ run: game
 large: game
 	./game large 
 
+classic: game
+	./game classic
+
+
 clean: 
 	rm -f game $(OBJS)
 
-.PHONY: run large clean
+.PHONY: run large clean classic 

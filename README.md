@@ -37,10 +37,11 @@ sudo apt-get install -y libncurses-dev
 ## Build and run
 
 ```bash
-make        # build
-make run    # play on the standard board
-make large  # play on the large board
-make clean  # delete compiled files
+make          # build
+make run      # play on the standard board
+make large    # play on the large board
+make classic  # Classic snake (apple stationary) 
+make clean    # delete compiled files
 ```
 
 OR run the program directly: `./game` or `./game large`.
