@@ -1,18 +1,18 @@
-#include <stdlib.h>
 #include "apple.h"
+#include <stdlib.h>
 
-void respawn_apple(Apple* a, const Snake* s, int rows, int cols){
-    Point p;
+void respawn_apple(Apple *a, const Snake *s, int rows, int cols) {
+  Point p;
 
-    do {
-        p.y = rand() % rows;
-        p.x = rand() % cols;
-    } while (snake_occupies(s,p));
+  do {
+    p.y = rand() % rows;
+    p.x = rand() % cols;
+  } while (snake_occupies(s, p));
 
-    a->pos = p;
+  a->pos = p;
 }
 
-int apple_eaten(const Apple* a, const Snake* s){
+int apple_eaten(const Apple *a, const Snake *s) {
 
-    return points_equal(a->pos, snake_head(s));
+  return points_equal(a->pos, snake_head(s));
 }

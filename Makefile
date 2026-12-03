@@ -2,16 +2,22 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g 
 LDLIBS = -lncurses 
 
-game: game.c 
-	$(CC) $(CFLAGS) -o game game.c $(LDLIBS)
+OBJS = game.o snake.o apple.o 
 
-run: game
+game: $(OBJS) 
+	$(CC) $(CFLAGS) -o game $(OBJS) $(LDLIBS)
+
+game.o: game.c point.h snake.h apple.h 
+snake.o: snake.c point.h snake.h 
+apple.o: apple.c point.h snake.h apple.h 
+
+run: game 
 	./game 
 
 large: game
 	./game large 
 
 clean: 
-	rm -f game
+	rm -f game $(OBJS)
 
 .PHONY: run large clean

@@ -5,14 +5,19 @@
  *
  * Based on <ncurses.h> for CS355 Systems Programming class.
  * Fall 2026 course.
+ *
+ * Build instructions in the README.md file.
  */
 
 #include <ncurses.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "apple.h"
+#include "point.h"
+#include "snake.h"
 
 /* ---------- Board Sizes ("resolutions") ----------*/
 
@@ -35,17 +40,18 @@ static const Mode MODES[] = {
 
 #define CELL_W 2    /* each cell is 2 characters wide so it looks square */
 #define HUD_ROWS 1  /* LINE 1 is used to display the HUD like score and time */
-#define TICK_MS 120 /* how often the game will update */
+#define TICK_MS 200 /* how often the game will update */
+
+/* ---------- Characters for SNAKE AND APPLE ---------- */
+
+#define SNAKE_HEAD_STR "H "
+#define SNAKE_BODY_STR "o "
+#define APPLE_STR "x "
+
+/* Color pair numbers */
+enum { PAIR_SNAKE_BODY = 1, PAIR_SNAKE_HEAD, PAIR_APPLE, PAIR_BORDER };
 
 /* ---------- game state and information ---------- */
-
-/* Structure: Point
- * Holds a (y,x) value on the board
- */
-typedef struct {
-
-  int y, x;
-} Point;
 
 /* Structure: Game
  * Holds the mode (size of board)
@@ -61,10 +67,24 @@ typedef struct {
   int score;     /* Score to keep track of apples eaten */
   time_t start;  /* Standard timer to see time passed since game started */
   int running;   /* Simple boolean check to see if the game is running or not */
-  /* #TODO: snake body (Array of points + length), direction, apple Point*/
+  Snake snake;
+  Apple apple;
 } Game;
 
 /* ---------- setup ---------- */
+
+void init_colors() {
+  if (!has_colors())
+    return; /* Terminal doesnt have colors */
+
+  start_color();
+  use_default_colors(); /* -1 = terminal's background */
+
+  init_pair(PAIR_SNAKE_BODY, COLOR_GREEN, -1);
+  init_pair(PAIR_SNAKE_HEAD, COLOR_YELLOW, -1);
+  init_pair(PAIR_APPLE, COLOR_RED, -1);
+  init_pair(PAIR_BORDER, COLOR_CYAN, -1);
+}
 
 /* Initializes the ncurses screen with all necessary information */
 static void init_curses() {
@@ -75,6 +95,7 @@ static void init_curses() {
   curs_set(0);          /* Make cursor invisible */
   keypad(stdscr, TRUE); /* Allows the use of arrow keys */
   timeout(TICK_MS);     /* Max time allowed to wait until an update happens */
+  init_colors();
 }
 
 /* Facilitates mode picking by checking if argument 1.
@@ -142,6 +163,14 @@ static WINDOW *make_board(const Mode *m) {
 
 /* ---------- DRAWING TO THE SCREEN ---------- */
 
+/* Convert a board cell to window coordinates.
+ * Accounting for the border (+1) */
+static void draw_cell(WINDOW *w, Point p, const char *s, int pair) {
+  wattron(w, COLOR_PAIR(pair) | A_BOLD);
+  mvwaddstr(w, p.y + 1, p.x * CELL_W + 1, s);
+  wattroff(w, COLOR_PAIR(pair) | A_BOLD);
+}
+
 static void draw(Game *g) {
 
   int elapsed = (int)(time(NULL) - g->start);
@@ -154,8 +183,18 @@ static void draw(Game *g) {
            elapsed / 60, elapsed % 60, g->mode.name);
 
   werase(g->board); /* Erases the entire window */
+  wattron(g->board, COLOR_PAIR(PAIR_BORDER));
   box(g->board, 0, 0);
-  /* TODO: draw_cell() to draw apples and snake */
+  wattroff(g->board, COLOR_PAIR(PAIR_BORDER));
+
+  draw_cell(g->board, g->apple.pos, APPLE_STR, PAIR_APPLE);
+
+  /* Draw body first, head last */
+  for (int i = g->snake.length - 1; i > 0; i--) {
+    draw_cell(g->board, g->snake.body[i], SNAKE_BODY_STR, PAIR_SNAKE_BODY);
+  }
+  /* Draw the head */
+  draw_cell(g->board, snake_head(&g->snake), SNAKE_HEAD_STR, PAIR_SNAKE_HEAD);
 
   wnoutrefresh(stdscr);   /* Refresh stdscr */
   wnoutrefresh(g->board); /* Refresh out window */
@@ -163,49 +202,76 @@ static void draw(Game *g) {
   doupdate(); /* Matches stdscr to g->board (actually refreshes)*/
 }
 
-/* Convert a board cell to window coordinates.
- * Accounting for the border (+1) */
-static void draw_cell(WINDOW* w, Point p, const char* s){
-  mvwaddstr(w, p.y +1, p.x * CELL_W+1, s);
-
-}
-
-
 /* ---------- GAME LOGIC ---------- */
 
-static void handle_input(Game* g, int ch){
+static void handle_input(Game *g, int ch) {
 
-  switch(ch){
-    case 'q': 
-      g->running = 0;
-      break;
-    /* #TODO: Implement what keys do*/
-    case 'KEY_UP':
-      break;
-    
-    case 'DOWN':
-      break;
-    
-    case 'LEFT':
-      break;
-    
-    case 'RIGHT':
-      break;
+  switch (ch) {
+  case 'q':
+    g->running = 0;
+    break;
+  case KEY_UP:
+  case 'w':
+    turn_snake(&g->snake, DIR_UP);
+    break;
+
+  case KEY_DOWN:
+  case 's':
+    turn_snake(&g->snake, DIR_DOWN);
+    break;
+
+  case KEY_LEFT:
+  case 'a':
+    turn_snake(&g->snake, DIR_LEFT);
+    break;
+
+  case KEY_RIGHT:
+  case 'd':
+    turn_snake(&g->snake, DIR_RIGHT);
+    break;
   }
 }
 
-static void update(Game* g){
+static void update(Game *g) {
 
- (void)g;
- /* TODO: move snake head one cell in current direction
-    TODO: if head hits a wall or body make g->running = 0
-    TODO: if head == apple then g->score++, grow(), respawn_apple()
-    TODO: apple runs away 
-  */
+  move_snake(&g->snake);
 
+  if ((snake_hit_wall(&g->snake, g->mode.rows, g->mode.cols)) ||
+      (snake_hit_self(&g->snake))) {
 
+    g->running = 0;
+    return;
+  }
+
+  if (apple_eaten(&g->apple, &g->snake)) {
+
+    g->score++;
+    /* TODO: make the snake grow */
+
+    respawn_apple(&g->apple, &g->snake, g->mode.rows, g->mode.cols);
+  }
+
+  /* TODO: apple flees from Snake */
 }
 
+static void game_over_screen(Game *g) {
+
+  int height = g->mode.rows + 2;
+  const char *msg = " GAME OVER - press any key ";
+  int width = g->mode.cols * CELL_W + 2;
+
+  wattron(g->board, A_REVERSE | A_BOLD);
+  mvwaddstr(g->board, height / 2, (width - (int)strlen(msg)) / 2, msg);
+  wattroff(g->board, A_REVERSE | A_BOLD);
+  wrefresh(g->board);
+
+  napms(500); /* To make it so holding arrow keys doesn't skip it */
+  flushinp(); /* Throws away extra input */
+  timeout(-1);
+  getch();
+}
+
+/* ---------- main ---------- */
 
 int main(int argc, char *argv[]) {
 
@@ -217,21 +283,47 @@ int main(int argc, char *argv[]) {
 
   wait_for_big_enough_terminal(&g.mode);
   g.board = make_board(&g.mode);
+
+  init_snake(&g.snake, g.mode.rows, g.mode.cols);
+  respawn_apple(&g.apple, &g.snake, g.mode.rows, g.mode.cols);
+
   g.start = time(NULL);
   g.running = 1;
+
+  draw(&g);
+
+  int quit = 0;
 
   while (g.running) {
 
     int ch = getch();
+
     if (ch == KEY_RESIZE) {
+
       wait_for_big_enough_terminal(&g.mode);
       delwin(g.board);
       g.board = make_board(&g.mode);
     }
 
-    /* TODO: handle_input(&g, ch) */
-    /* TODO: update(&g)*/
-    /* TODO: draw(&g) */
+    if (ch == 'q') {
+      quit = 1;
+    }
+
+    handle_input(&g, ch);
+
+    if (!g.running) {
+      break;
+    }
+
+    update(&g);
+
+    if (g.running) {
+      draw(&g);
+    }
+  }
+
+  if (!quit) {
+    game_over_screen(&g);
   }
 
   delwin(g.board);

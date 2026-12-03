@@ -63,3 +63,32 @@ Point snake_head(const Snake* s){
     return s->body[0];
 }
 
+int snake_hit_wall(const Snake* s, int rows, int cols){
+
+    Point head = s->body[0];
+
+    /* Checks for all bounds */
+    return head.y < 0 || head.y >= rows || head.x < 0 || head.x >= cols;
+}
+
+int snake_hit_self(const Snake* s){
+    
+    for(int i=1; i < s->length; i++){
+
+        if(points_equal(s->body[0], s->body[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
+int snake_occupies(const Snake* s, Point p){
+
+    for (int i=0; i < s->length; i++){
+        if (points_equal(s->body[i], p)){
+            return 1;
+        }
+    }
+    return 0;
+}
