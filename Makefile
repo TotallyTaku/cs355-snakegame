@@ -1,6 +1,11 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -g 
-LDLIBS = -lncurses 
+LDLIBS = -lncursesw 
+
+
+ifdef ASCII
+	CFLAGS += -DASCII 
+endif
 
 OBJS = game.o snake.o apple.o 
 

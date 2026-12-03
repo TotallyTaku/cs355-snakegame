@@ -9,6 +9,7 @@
  * Build instructions in the README.md file.
  */
 
+#include <locale.h>
 #include <ncurses.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,6 @@
 
 /*
  * Mode structure to hold the size of the board(playable area)
- * #TODO: There will be two modes based on terminal size
  * */
 typedef struct {
 
@@ -38,15 +38,30 @@ static const Mode MODES[] = {
     {"large", 35, 70},
 };
 
-#define CELL_W 2    /* each cell is 2 characters wide so it looks square */
-#define HUD_ROWS 1  /* LINE 1 is used to display the HUD like score and time */
-#define TICK_MS 200 /* how often the game will update */
+/* ---------- LAYOUT ---------- */
+
+#define CELL_W 2   /* each cell is 2 characters wide so it looks square */
+#define HUD_ROWS 1 /* LINE 1 is used to display the HUD like score and time */
+#define BORDER 1   /* border thickness on one side */
+#define BORDER_TOTAL (2 * BORDER) /* Border on both sides */
+#define HUD_ROW 0 /* The line in which to print the score/time */
+
+/* ---------- TIMING ---------- */
+
+#define TICK_MS 200            /* how often the game will update */
+#define APPLE_MOVE_EVERY 2     /* Apple moves every 2 ticks */
+#define GAME_OVER_PAUSE_MS 500 /* timer to prevent game over scren skip */
 
 /* ---------- Characters for SNAKE AND APPLE ---------- */
 
 #define SNAKE_HEAD_STR "H "
 #define SNAKE_BODY_STR "o "
+
+#ifdef ASCII
 #define APPLE_STR "x "
+#else
+#define APPLE_STR "\U0001F34E" /* red apple emoji */
+#endif
 
 /* Color pair numbers */
 enum { PAIR_SNAKE_BODY = 1, PAIR_SNAKE_HEAD, PAIR_APPLE, PAIR_BORDER };
@@ -67,9 +82,16 @@ typedef struct {
   int score;     /* Score to keep track of apples eaten */
   time_t start;  /* Standard timer to see time passed since game started */
   int running;   /* Simple boolean check to see if the game is running or not */
+  long tick;
   Snake snake;
   Apple apple;
 } Game;
+
+static int board_height(const Mode *m) { return m->rows + BORDER_TOTAL; }
+
+static int board_width(const Mode *m) {
+  return m->cols * CELL_W + BORDER_TOTAL;
+}
 
 /* ---------- setup ---------- */
 
@@ -89,12 +111,13 @@ void init_colors() {
 /* Initializes the ncurses screen with all necessary information */
 static void init_curses() {
 
-  initscr();            /* Initialize the screen*/
-  cbreak();             /* input from keys read immediately */
-  noecho();             /* input not displayed on screen */
-  curs_set(0);          /* Make cursor invisible */
-  keypad(stdscr, TRUE); /* Allows the use of arrow keys */
-  timeout(TICK_MS);     /* Max time allowed to wait until an update happens */
+  setlocale(LC_ALL, ""); /* comes before initscr() for emojis to render */
+  initscr();             /* Initialize the screen*/
+  cbreak();              /* input from keys read immediately */
+  noecho();              /* input not displayed on screen */
+  curs_set(0);           /* Make cursor invisible */
+  keypad(stdscr, TRUE);  /* Allows the use of arrow keys */
+  timeout(TICK_MS);      /* Max time allowed to wait until an update happens */
   init_colors();
 }
 
@@ -118,11 +141,7 @@ static int pick_mode(int argc, char *argv[]) {
 static int terminal_fits(const Mode *m) {
 
   /* Board needs to be rows+2 x cols*CELL_W+2(boarder) + the HUD */
-
-  int need_y = m->rows + 2 + HUD_ROWS;
-  int need_x = m->cols * CELL_W + 2;
-
-  return LINES >= need_y && COLS >= need_x;
+  return LINES >= board_height(m) + HUD_ROWS && COLS >= board_width(m);
 }
 
 /* Continuously checks for whether the terminal fits */
@@ -134,8 +153,8 @@ static void wait_for_big_enough_terminal(const Mode *m) {
 
     clear(); /* clear the screen */
     mvprintw(0, 0, "Terminal too small for %s mode", m->name);
-    mvprintw(1, 0, "Need %dx%d, have %dx%d", m->cols * CELL_W + 2,
-             m->rows + 2 + HUD_ROWS, COLS, LINES);
+    mvprintw(1, 0, "Need %dx%d, have %dx%d", board_width(m),
+             board_height(m) + HUD_ROWS, COLS, LINES);
     mvprintw(2, 0, "Zoom out (CTRL -) or enlarge the window. q to quit");
     refresh();
 
@@ -152,8 +171,8 @@ static void wait_for_big_enough_terminal(const Mode *m) {
 
 /* Returns a new Window to update game data. */
 static WINDOW *make_board(const Mode *m) {
-  int height = m->rows + 2;
-  int width = m->cols * CELL_W + 2;
+  int height = board_height(m);
+  int width = board_width(m);
 
   int y = HUD_ROWS + (LINES - HUD_ROWS - height) / 2; /* Centered */
   int x = (COLS - width) / 2;
@@ -174,13 +193,13 @@ static void draw_cell(WINDOW *w, Point p, const char *s, int pair) {
 static void draw(Game *g) {
 
   int elapsed = (int)(time(NULL) - g->start);
-  move(0, 0);
+  move(HUD_ROW, 0);
 
   clrtoeol(); /* Clears the window to the right of cursor (all of it in this
                  instance) */
 
-  mvprintw(0, 0, "GRAND THEFT APPLE Score: %d Time: %02d:%02d [%s]", g->score,
-           elapsed / 60, elapsed % 60, g->mode.name);
+  mvprintw(HUD_ROW, 0, "GRAND THEFT APPLE Score: %d Time: %02d:%02d [%s]",
+           g->score, elapsed / 60, elapsed % 60, g->mode.name);
 
   werase(g->board); /* Erases the entire window */
   wattron(g->board, COLOR_PAIR(PAIR_BORDER));
@@ -234,6 +253,11 @@ static void handle_input(Game *g, int ch) {
 
 static void update(Game *g) {
 
+  int rows = g->mode.rows;
+  int cols = g->mode.cols;
+
+  g->tick++;
+
   move_snake(&g->snake);
 
   if ((snake_hit_wall(&g->snake, g->mode.rows, g->mode.cols)) ||
@@ -246,27 +270,39 @@ static void update(Game *g) {
   if (apple_eaten(&g->apple, &g->snake)) {
 
     g->score++;
-    /* TODO: make the snake grow */
+    grow_snake(&g->snake);
 
+    /* Board is full: WIN */
+    if (g->snake.length >= rows * cols) {
+
+      g->running = 0;
+      return;
+    }
     respawn_apple(&g->apple, &g->snake, g->mode.rows, g->mode.cols);
+    return;
   }
 
-  /* TODO: apple flees from Snake */
+  if (g->tick % APPLE_MOVE_EVERY == 0) {
+    flee_apple(&g->apple, &g->snake, rows, cols);
+  }
 }
 
 static void game_over_screen(Game *g) {
 
-  int height = g->mode.rows + 2;
   const char *msg = " GAME OVER - press any key ";
-  int width = g->mode.cols * CELL_W + 2;
+
+  int y = board_height(&g->mode) / 2;
+  int x = board_width(&g->mode) - (int)strlen(msg) / 2;
 
   wattron(g->board, A_REVERSE | A_BOLD);
-  mvwaddstr(g->board, height / 2, (width - (int)strlen(msg)) / 2, msg);
+
+  mvwaddstr(g->board, y, x, msg);
   wattroff(g->board, A_REVERSE | A_BOLD);
   wrefresh(g->board);
 
-  napms(500); /* To make it so holding arrow keys doesn't skip it */
-  flushinp(); /* Throws away extra input */
+  napms(GAME_OVER_PAUSE_MS); /* To make it so holding arrow keys doesn't skip it
+                              */
+  flushinp();                /* Throws away extra input */
   timeout(-1);
   getch();
 }
